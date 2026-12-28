@@ -23,9 +23,11 @@ public final class NIOSSLClientSession: @unchecked Sendable {
     // Sendable: an SSL_SESSION is immutable once the new-session callback has delivered it, and its
     // reference count is atomic.
     fileprivate let session: OpaquePointer
+    fileprivate let context: NIOSSLContext
 
-    fileprivate init(takingOwnership session: OpaquePointer) {
+    fileprivate init(takingOwnership session: OpaquePointer, context: NIOSSLContext) {
         self.session = session
+        self.context = context
     }
 
     deinit {
@@ -36,15 +38,21 @@ public final class NIOSSLClientSession: @unchecked Sendable {
 extension NIOSSLClientHandler {
     /// Offers `session` for resumption, and calls `onNewSession` for each session the server issues.
     ///
-    /// Call this before adding the handler to a pipeline. `session` must come from a handler that used
-    /// the same ``NIOSSLContext``. TLS 1.2 delivers a session when the handshake completes; TLS 1.3
-    /// delivers one per ticket, some time after it. `onNewSession` runs on the channel's event loop.
+    /// Call this before adding the handler to a pipeline. A `session` from a handler that used another
+    /// ``NIOSSLContext`` is a fatal error, because its certificate may have been verified by other rules.
+    ///
+    /// TLS 1.2 delivers a session when the handshake completes; TLS 1.3 delivers one per ticket, some
+    /// time after it. `onNewSession` runs on the channel's event loop.
     public func configureSessionResumption(
         offering session: NIOSSLClientSession?,
         onNewSession: (@Sendable (NIOSSLClientSession) -> Void)? = nil
     ) {
         self.sessionConnection.onNewClientSession = onNewSession
         if let session {
+            precondition(
+                session.context === self.sessionConnection.parentContext,
+                "A TLS session can only be offered with the NIOSSLContext it was received with."
+            )
             let returnCode = SSL_set_session(self.sessionConnection.ssl, session.session)
             precondition(returnCode == 1)
         }
@@ -64,13 +72,15 @@ extension NIOSSLContext {
         // BoringSSL never stores client sessions itself.
         SSL_CTX_set_session_cache_mode(context, SSL_SESS_CACHE_BOTH)
         SSL_CTX_sess_set_new_cb(context) { ssl, session in
-            guard let ssl, let session,
-                let onNewSession = SSLConnection.loadConnectionFromSSL(ssl).onNewClientSession
-            else {
+            guard let ssl, let session else { return 0 }
+            let connection = SSLConnection.loadConnectionFromSSL(ssl)
+            guard let onNewSession = connection.onNewClientSession, let eventLoop = connection.eventLoop else {
                 return 0
             }
             // Returning 1 takes over BoringSSL's reference to the session.
-            onNewSession(NIOSSLClientSession(takingOwnership: session))
+            let newSession = NIOSSLClientSession(takingOwnership: session, context: connection.parentContext)
+            // BoringSSL is in the middle of a call here, so user code has to wait until that has returned.
+            eventLoop.execute { onNewSession(newSession) }
             return 1
         }
     }

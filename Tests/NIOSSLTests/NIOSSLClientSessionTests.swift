@@ -14,6 +14,7 @@
 import NIOConcurrencyHelpers
 import NIOCore
 import NIOEmbedded
+import NIOTLS
 import Testing
 
 @_implementationOnly import CNIOBoringSSL
@@ -66,6 +67,46 @@ struct NIOSSLClientSessionTests {
         // Same certificate, but new ticket keys.
         let other = (client: contexts.client, server: try NIOSSLContext(configuration: contexts.server.configuration))
         #expect(try !self.connect(other, offering: session).resumed)
+    }
+
+    @Test func aSessionFromAnotherContextIsRefused() async {
+        await #expect(processExitsWith: .failure) {
+            let tests = NIOSSLClientSessionTests()
+            let contexts = try tests.contexts(version: .tlsv13)
+            let session = try #require(try tests.connect(contexts, offering: nil).sessions.last)
+            let other = (client: try tests.contexts(version: .tlsv13).client, server: contexts.server)
+            _ = try tests.connect(other, offering: session)
+        }
+    }
+
+    @Test func theCallbackMayCloseTheChannel() throws {
+        final class Recorder: ChannelInboundHandler {
+            typealias InboundIn = ByteBuffer
+            let events: NIOLockedValueBox<[String]>
+            init(_ events: NIOLockedValueBox<[String]>) { self.events = events }
+            func userInboundEventTriggered(context: ChannelHandlerContext, event: Any) {
+                if case .some(.handshakeCompleted) = event as? TLSUserEvent {
+                    self.events.withLockedValue { $0.append("handshake") }
+                }
+            }
+            func channelInactive(context: ChannelHandlerContext) {
+                self.events.withLockedValue { $0.append("inactive") }
+            }
+        }
+        let contexts = try self.contexts(version: .tlsv12)
+        let events = NIOLockedValueBox<[String]>([])
+        let channel = BackToBackEmbeddedChannel()
+        let pipeline = channel.client.pipeline
+        let handler = try NIOSSLClientHandler(context: contexts.client, serverHostname: "localhost")
+        handler.configureSessionResumption(offering: nil) { _ in
+            events.withLockedValue { $0.append("session") }
+            pipeline.close(promise: nil)
+        }
+        try pipeline.syncOperations.addHandlers([handler, Recorder(events)])
+        try channel.server.pipeline.syncOperations.addHandler(NIOSSLServerHandler(context: contexts.server))
+        try channel.connectInMemory()
+        try channel.interactInMemory()
+        #expect(events.withLockedValue { $0 } == ["handshake", "session", "inactive"])
     }
 
     @Test func serverCachingStaysOn() throws {
