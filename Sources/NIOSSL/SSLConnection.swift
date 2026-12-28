@@ -431,6 +431,7 @@ internal final class SSLConnection {
         self.verificationCallback = nil
         self.customVerificationManager = nil
         self.currentOverride = nil
+        self.onNewClientSession = nil
 
         // Also drop the reference to the parent channel handler, which is a trivial reference cycle.
         self.parentHandler = nil

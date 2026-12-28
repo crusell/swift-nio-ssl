@@ -43,31 +43,18 @@ extension NIOSSLClientHandler {
         offering session: NIOSSLClientSession?,
         onNewSession: (@Sendable (NIOSSLClientSession) -> Void)? = nil
     ) {
-        self.sessionConnection.configureSessionResumption(offering: session, onNewSession: onNewSession)
+        self.sessionConnection.onNewClientSession = onNewSession
+        if let session {
+            let returnCode = SSL_set_session(self.sessionConnection.ssl, session.session)
+            precondition(returnCode == 1)
+        }
     }
 
     /// Whether the handshake resumed the offered session. Only meaningful once the handshake has completed.
     ///
     /// This variable **is not thread-safe**: you **must** call it from the correct event loop thread.
     public var resumedSession: Bool {
-        self.sessionConnection.resumedSession
-    }
-}
-
-extension SSLConnection {
-    fileprivate func configureSessionResumption(
-        offering session: NIOSSLClientSession?,
-        onNewSession: (@Sendable (NIOSSLClientSession) -> Void)?
-    ) {
-        self.onNewClientSession = onNewSession
-        if let session {
-            let returnCode = SSL_set_session(self.ssl, session.session)
-            precondition(returnCode == 1)
-        }
-    }
-
-    fileprivate var resumedSession: Bool {
-        SSL_session_reused(self.ssl) == 1
+        SSL_session_reused(self.sessionConnection.ssl) == 1
     }
 }
 

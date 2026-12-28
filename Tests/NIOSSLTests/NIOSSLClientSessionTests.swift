@@ -44,19 +44,10 @@ struct NIOSSLClientSessionTests {
     }
 
     private func contexts(version: TLSVersion) throws -> (client: NIOSSLContext, server: NIOSSLContext) {
-        let (certificate, key) = generateSelfSignedCert()
-        var server = TLSConfiguration.makeServerConfiguration(
-            certificateChain: [.certificate(certificate)],
-            privateKey: .privateKey(key)
+        (
+            client: try NIOSSLContext(configuration: certificateClientConfiguration(maximumTLSVersion: version)),
+            server: try NIOSSLContext(configuration: certificateServerConfiguration(maximumTLSVersion: version))
         )
-        server.minimumTLSVersion = version
-        server.maximumTLSVersion = version
-        var client = TLSConfiguration.makeClientConfiguration()
-        client.minimumTLSVersion = version
-        client.maximumTLSVersion = version
-        client.trustRoots = .certificates([certificate])
-        client.certificateVerification = .noHostnameVerification
-        return (try NIOSSLContext(configuration: client), try NIOSSLContext(configuration: server))
     }
 
     @Test(arguments: [TLSVersion.tlsv12, .tlsv13])
@@ -77,13 +68,30 @@ struct NIOSSLClientSessionTests {
         #expect(try !self.connect(other, offering: session).resumed)
     }
 
-    @Test func serverCachingKeepsItsDefault() throws {
-        let context = try #require(SSL_CTX_new(TLS_method()))
-        defer { SSL_CTX_free(context) }
-        let before = SSL_CTX_get_session_cache_mode(context)
-        NIOSSLContext.enableClientSessionCallback(context: context)
-        let after = SSL_CTX_get_session_cache_mode(context)
-        #expect(before == SSL_SESS_CACHE_SERVER)
-        #expect(after == before | SSL_SESS_CACHE_CLIENT)
+    @Test func serverCachingStaysOn() throws {
+        let mode = try self.contexts(version: .tlsv13).server._testOnly_withUnsafeSSLContext {
+            SSL_CTX_get_session_cache_mode($0)
+        }
+        // Server caching is BoringSSL's default. No other flag may be set, such as one that turns its store off.
+        #expect(mode == SSL_SESS_CACHE_BOTH)
+    }
+
+    @Test func aClosedConnectionReleasesTheCallback() throws {
+        final class Token: Sendable {}
+        weak var weakToken: Token?
+        let handler = try NIOSSLClientHandler(
+            context: self.contexts(version: .tlsv13).client,
+            serverHostname: "localhost"
+        )
+        try {
+            let token = Token()
+            weakToken = token
+            handler.configureSessionResumption(offering: nil) { _ in withExtendedLifetime(token) {} }
+            let channel = EmbeddedChannel()
+            try channel.pipeline.syncOperations.addHandler(handler)
+            channel.pipeline.syncOperations.removeHandler(handler, promise: nil)
+            channel.embeddedEventLoop.run()
+        }()
+        withExtendedLifetime(handler) { #expect(weakToken == nil) }
     }
 }

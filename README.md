@@ -1,6 +1,6 @@
 # SwiftNIO SSL
 
-> **This is a fork** of [apple/swift-nio-ssl](https://github.com/apple/swift-nio-ssl), not affiliated with Apple. The branch `session-resumption` adds one thing to release 2.39.1: a client can read its TLS session and offer it on a later connection (`NIOSSLClientHandler.configureSessionResumption` and `resumedSession`). FTPS servers often require this on data connections. It is made for [CleanerFiles](https://github.com/crusell/cleanerfiles); report problems with the addition there, and everything else upstream.
+> **This is a fork** of [apple/swift-nio-ssl](https://github.com/apple/swift-nio-ssl), not affiliated with Apple. The branch `session-resumption` adds one thing to the upstream release it is based on: a client can read its TLS session and offer it on a later connection (`NIOSSLClientHandler.configureSessionResumption` and `resumedSession`). FTPS servers often require this on data connections. It is made for [CleanerFiles](https://github.com/crusell/cleanerfiles); report problems with the addition there, and everything else upstream.
 
 SwiftNIO SSL is a Swift package that contains an implementation of TLS based on BoringSSL. This package allows users of [SwiftNIO](https://github.com/apple/swift-nio) to write protocol clients and servers that use TLS to secure data in flight.
 
