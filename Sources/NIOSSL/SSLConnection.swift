@@ -42,7 +42,7 @@ enum AsyncOperationResult<T> {
 /// framing required by TLS. It also records the configuration and parent `NIOSSLContext` object
 /// used to create the connection.
 internal final class SSLConnection {
-    private let ssl: OpaquePointer
+    internal let ssl: OpaquePointer
     internal let parentContext: NIOSSLContext
     private var bio: ByteBufferBIO?
     internal var expectedHostname: String?
@@ -56,6 +56,9 @@ internal final class SSLConnection {
     internal var customPrivateKeyResult: Result<ByteBuffer, Error>?
     internal var customContextManager: CustomContextManager?
     internal var currentOverride: NIOSSLContextConfigurationOverride?
+
+    /// Receives the sessions the server issues. See NIOSSLClientSession.swift.
+    internal var onNewClientSession: (@Sendable (NIOSSLClientSession) -> Void)?
 
     /// The TLS 1.3 pre-shared key state. Managed by the extension in TLS13PreSharedKeyStateMachine.swift.
     internal var tls13PreSharedKeys: TLS13PreSharedKeyStateMachine = .disabled

@@ -21,6 +21,7 @@ add_library(NIOSSL
   "IdentityVerification.swift"
   "LinuxCABundle.swift"
   "NIOSSLClientHandler.swift"
+  "NIOSSLClientSession.swift"
   "NIOSSLHandler+Configuration.swift"
   "NIOSSLHandler.swift"
   "NIOSSLServerHandler.swift"

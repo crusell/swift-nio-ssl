@@ -543,6 +543,8 @@ public final class NIOSSLContext {
                 }
             }
 
+            NIOSSLContext.enableClientSessionCallback(context: context)
+
             // Add a key log callback.
             if let keyLogCallback = configuration.keyLogCallback {
                 self.keyLogManager = KeyLogCallbackManager(callback: keyLogCallback)

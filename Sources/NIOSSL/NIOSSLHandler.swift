@@ -52,6 +52,7 @@ public class NIOSSLHandler: ChannelInboundHandler, ChannelOutboundHandler, Remov
 
     private var state: ConnectionState = .idle
     private var connection: SSLConnection
+    internal var sessionConnection: SSLConnection { self.connection }
     private var plaintextReadBuffer: ByteBuffer?
     private var bufferedActions: MarkedCircularBuffer<BufferedAction>
     private var closeOutputPromise: EventLoopPromise<Void>?
